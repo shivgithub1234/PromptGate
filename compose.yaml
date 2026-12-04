@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: promptgate
+      POSTGRES_PASSWORD: promptgate
+      POSTGRES_DB: promptgate
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U promptgate"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  gateway:
+    build: .
+    env_file: .env
+    ports: ["127.0.0.1:8000:8000"]
+    volumes:
+      - modelcache:/home/gateway/.cache
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  dashboard:
+    build: ./dashboard
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [gateway]
+volumes:
+  pgdata:
+  redisdata:
+  modelcache:

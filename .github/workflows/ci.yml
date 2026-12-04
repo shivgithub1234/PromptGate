@@ -1,0 +1,40 @@
+name: Verify PromptGate
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: promptgate
+          POSTGRES_PASSWORD: promptgate
+          POSTGRES_DB: promptgate
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U promptgate" --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements-dev.lock
+      - run: pip install --no-deps -e .
+      - run: pytest -q
+        env:
+          TEST_DATABASE_URL: postgresql+asyncpg://promptgate:promptgate@localhost:5432/promptgate
+          TEST_REDIS_URL: redis://localhost:6379/15
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22', cache: npm, cache-dependency-path: dashboard/package-lock.json}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
